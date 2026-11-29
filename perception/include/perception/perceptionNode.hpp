@@ -10,6 +10,7 @@
 #include <sensor_msgs/msg/point_cloud2.hpp>
 #include <crp_msgs/msg/scenario.hpp>
 
+#include "perception/centerpoint_postprocessor.hpp"
 #include "perception/pointcloud_preprocessor.hpp"
 
 namespace perception
@@ -38,6 +39,9 @@ private:
     std::vector<std::string> input_names_;
     std::vector<std::string> output_names_;
     std::unique_ptr<PointCloudPreprocessor> preprocessor_;
+    std::unique_ptr<CenterPointPostprocessor> postprocessor_;
+    // A legutóbbi inference utáni, szűrt detekciók (a Scenario építéséhez).
+    std::vector<Detection> latest_detections_;
     std::string intensity_field_;
     std::string dt_field_;
 };

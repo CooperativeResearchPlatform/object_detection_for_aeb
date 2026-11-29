@@ -32,8 +32,15 @@ target_include_directories(pointcloud_preprocessor PUBLIC
   $<INSTALL_INTERFACE:include>
 )
 
+add_library(centerpoint_postprocessor src/centerpoint_postprocessor.cpp)
+target_compile_features(centerpoint_postprocessor PUBLIC cxx_std_14)
+target_include_directories(centerpoint_postprocessor PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include>
+)
+
 add_executable(perception_node src/perceptionNode.cpp)
-target_link_libraries(perception_node pointcloud_preprocessor)
+target_link_libraries(perception_node pointcloud_preprocessor centerpoint_postprocessor)
 
 ament_target_dependencies(perception_node
   rclcpp
@@ -52,6 +59,7 @@ install(TARGETS
 
 install(TARGETS
   pointcloud_preprocessor
+  centerpoint_postprocessor
   ARCHIVE DESTINATION lib
   LIBRARY DESTINATION lib
   RUNTIME DESTINATION bin
@@ -77,6 +85,10 @@ if(BUILD_TESTING)
 
   add_executable(nuscenes_voxel_reference test/nuscenes_voxel_reference.cpp)
   target_link_libraries(nuscenes_voxel_reference pointcloud_preprocessor)
+
+  add_executable(test_centerpoint_postprocessor test/test_centerpoint_postprocessor.cpp)
+  target_link_libraries(test_centerpoint_postprocessor centerpoint_postprocessor)
+  add_test(NAME centerpoint_postprocessor COMMAND test_centerpoint_postprocessor)
 endif()
 
 ament_package()

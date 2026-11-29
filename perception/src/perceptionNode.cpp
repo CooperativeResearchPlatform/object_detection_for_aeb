@@ -37,6 +37,12 @@ PerceptionNode::PerceptionNode()
     dt_field_ = this->declare_parameter<std::string>("dt_field", "");
     preprocessor_ = std::make_unique<PointCloudPreprocessor>(
         centerPointPillarNuscenesConfig());
+
+    auto postprocess_config = centerPointNuscenesPostprocessConfig();
+    postprocess_config.score_threshold = static_cast<float>(
+        this->declare_parameter<double>("score_threshold", 0.3));
+    postprocessor_ = std::make_unique<CenterPointPostprocessor>(postprocess_config);
+
     loadModel(model_path, use_cuda);
 
     sub_pointcloud_ = this->create_subscription<sensor_msgs::msg::PointCloud2>(
@@ -245,11 +251,41 @@ void PerceptionNode::runInference(
         output_name_ptrs.empty() ? nullptr : output_name_ptrs.data(),
         output_name_ptrs.size());
 
+    // A kimenetek NÉV szerint, nem sorrend szerint (cls_score0, bbox_pred0, dir_cls_pred0)
+    const auto find_output = [&](const char * wanted) -> const float * {
+        for (std::size_t i = 0; i < output_names_.size() && i < outputs.size(); ++i) {
+            if (output_names_[i] == wanted) {
+                return outputs[i].GetTensorData<float>();
+            }
+        }
+        throw std::runtime_error(std::string("Hiányzó ONNX kimenet: ") + wanted);
+    };
+    const auto find_size = [&](const char * wanted) -> std::size_t {
+        for (std::size_t i = 0; i < output_names_.size() && i < outputs.size(); ++i) {
+            if (output_names_[i] == wanted) {
+                return outputs[i].GetTensorTypeAndShapeInfo().GetElementCount();
+            }
+        }
+        return 0;
+    };
+
+    try {
+        latest_detections_ = postprocessor_->decode(
+            find_output("cls_score0"), find_size("cls_score0"),
+            find_output("bbox_pred0"), find_size("bbox_pred0"),
+            find_output("dir_cls_pred0"), find_size("dir_cls_pred0"));
+    } catch (const std::exception & e) {
+        latest_detections_.clear();
+        RCLCPP_ERROR(get_logger(), "Postprocess hiba: %s", e.what());
+        return;
+    }
+
     RCLCPP_INFO_THROTTLE(
         get_logger(), *get_clock(), 2000,
-        "ONNX inference kész: %zu voxel, %zu modellkimenet",
+        "ONNX inference kész: %zu voxel, %zu modellkimenet, %zu detekció",
         voxelized.num_points.size(),
-        outputs.size());
+        outputs.size(),
+        latest_detections_.size());
 }
 
 void PerceptionNode::publishScenario()

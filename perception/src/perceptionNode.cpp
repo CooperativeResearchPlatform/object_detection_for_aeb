@@ -17,6 +17,12 @@ namespace perception
 
 namespace
 {
+rclcpp::QoS staticTransformQos()
+{
+    auto qos = tf2_ros::StaticListenerQoS();
+    return qos.durability_volatile();
+}
+
 std::size_t configuredPreviousSweeps(rclcpp::Node & node)
 {
     const int sweeps_num = node.declare_parameter<int>("sweeps_num", 9);
@@ -41,15 +47,20 @@ std::string shapeToString(const std::vector<int64_t> & shape)
 PerceptionNode::PerceptionNode()
 : Node("perception_node"),
   tf_buffer_(this->get_clock()),
-  tf_listener_(tf_buffer_),
+  tf_listener_(
+      tf_buffer_,
+      this,
+      true,
+      tf2_ros::DynamicListenerQoS(),
+      staticTransformQos()),
   sweep_buffer_(configuredPreviousSweeps(*this))
 {
     // Az MMDeploy által exportált end2end.onnx útvonala
     const auto model_path = this->declare_parameter<std::string>("model_path", "model/model.onnx");
     const auto use_cuda = this->declare_parameter<bool>("use_cuda", false);
     intensity_field_ = this->declare_parameter<std::string>("intensity_field", "intensity");
-    dt_field_ = this->declare_parameter<std::string>("dt_field", "dt");
-    input_is_multisweep_ = this->declare_parameter<bool>("input_is_multisweep", false);
+    dt_field_ = this->declare_parameter<std::string>("dt_field", "");
+    use_live_multisweep_ = this->declare_parameter<bool>("use_live_multisweep", false);
     fixed_frame_ = this->declare_parameter<std::string>("fixed_frame", "odom");
     const auto pointcloud_topic =
         this->declare_parameter<std::string>("pointcloud_topic", "pointcloud");
@@ -122,11 +133,11 @@ void PerceptionNode::pointCloudCallback(
     }
 
     std::vector<Point> points;
-    if (input_is_multisweep_) {
+    if (!use_live_multisweep_) {
         try {
             points = decodePointCloud(*msg, intensity_field_, 0.0F, dt_field_);
         } catch (const std::exception & e) {
-            RCLCPP_ERROR(get_logger(), "MultiSweep PointCloud2 dekódolási hiba: %s", e.what());
+            RCLCPP_ERROR(get_logger(), "PointCloud2 dekódolási hiba: %s", e.what());
             return;
         }
     } else {

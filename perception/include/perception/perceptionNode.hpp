@@ -47,7 +47,7 @@ private:
     std::string intensity_field_;
     std::string dt_field_;
     std::string fixed_frame_;
-    bool input_is_multisweep_{};
+    bool use_live_multisweep_{};
 };
 
 }  // namespace perception
